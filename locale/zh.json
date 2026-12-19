@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Mermind 桥接",
+    "description": "在 Mermind 中点击「发送到 DSH」，即可把当前导图连同图片发送到 DSH 当前显示的会话并直接发送。通过这种方式发起的对话，其回复会写入与会话标题同名的 Markdown 文件，各段之间用三层分割线隔开。保存位置、写入内容和分割线都在本页下方的「Mermind 桥接设置」中修改，保存后立即生效。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

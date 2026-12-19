@@ -1,0 +1,6 @@
+# The row name must be the bare package name: the Web page finds the package
+# manifest (and with it ./client) through the Loader row name.
+- insert:
+    - id: mermind-bridge
+      name: 'dsh-mermind-bridge'
+      config: {}

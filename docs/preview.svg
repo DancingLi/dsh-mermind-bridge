@@ -1,0 +1,43 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mermind-bridge-preview-root" x1="58" y1="128" x2="128" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5AA9F0" />
+      <stop offset="1" stop-color="#2F6FD0" />
+    </linearGradient>
+    <linearGradient id="mermind-bridge-preview-arrow" x1="268" y1="150" x2="372" y2="150" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3DB98A" />
+      <stop offset="1" stop-color="#46A6E6" />
+    </linearGradient>
+  </defs>
+  <!-- mindmap card -->
+  <rect x="32" y="48" width="236" height="204" rx="20" fill="#F4F8FD" stroke="#D6E4F3" />
+  <path d="M126 152C160 152 164 92 196 92" stroke="#7CC4F2" stroke-width="5" stroke-linecap="round" />
+  <path d="M126 152H196" stroke="#6CD3A6" stroke-width="5" stroke-linecap="round" />
+  <path d="M126 152C160 152 164 212 196 212" stroke="#A99AF0" stroke-width="5" stroke-linecap="round" />
+  <rect x="58" y="128" width="70" height="48" rx="14" fill="url(#mermind-bridge-preview-root)" />
+  <rect x="190" y="78" width="58" height="28" rx="14" fill="#46A6E6" />
+  <rect x="190" y="138" width="58" height="28" rx="14" fill="#3DB98A" />
+  <rect x="190" y="198" width="58" height="28" rx="14" fill="#8473E0" />
+  <!-- image attachment -->
+  <rect x="76" y="196" width="40" height="32" rx="6" fill="#FFFFFF" stroke="#B9CCE3" stroke-width="2" />
+  <path d="M82 222L92 210L100 218L105 213L111 222Z" fill="#6CD3A6" />
+  <circle cx="106" cy="204" r="3" fill="#F2B84B" />
+  <!-- arrow -->
+  <path d="M286 150H352" stroke="url(#mermind-bridge-preview-arrow)" stroke-width="8" stroke-linecap="round" />
+  <path d="M342 132L364 150L342 168" stroke="#46A6E6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- markdown document -->
+  <rect x="384" y="32" width="224" height="236" rx="18" fill="#FFFFFF" stroke="#D6E4F3" stroke-width="2" />
+  <path d="M572 32H590A18 18 0 0 1 608 50V58H580A8 8 0 0 1 572 50Z" fill="#EAF2FB" />
+  <rect x="408" y="56" width="132" height="10" rx="5" fill="#B9CCE3" />
+  <rect x="408" y="76" width="164" height="10" rx="5" fill="#D6E4F3" />
+  <rect x="408" y="96" width="112" height="10" rx="5" fill="#D6E4F3" />
+  <rect x="408" y="122" width="176" height="3" rx="1.5" fill="#8473E0" />
+  <rect x="408" y="131" width="176" height="3" rx="1.5" fill="#8473E0" />
+  <rect x="408" y="140" width="176" height="3" rx="1.5" fill="#8473E0" />
+  <rect x="408" y="160" width="148" height="10" rx="5" fill="#B9CCE3" />
+  <rect x="408" y="180" width="172" height="10" rx="5" fill="#D6E4F3" />
+  <rect x="408" y="200" width="96" height="10" rx="5" fill="#D6E4F3" />
+  <rect x="408" y="226" width="176" height="3" rx="1.5" fill="#8473E0" />
+  <rect x="408" y="235" width="176" height="3" rx="1.5" fill="#8473E0" />
+  <rect x="408" y="244" width="176" height="3" rx="1.5" fill="#8473E0" />
+</svg>

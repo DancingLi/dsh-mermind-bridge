@@ -1,0 +1,46 @@
+{
+  "name": "dsh-mermind-bridge",
+  "version": "0.3.1",
+  "description": "Send Mermind mindmaps (with images) to the DSH session on screen, and mirror the replies into one Markdown file per session.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "DancingLi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DancingLi/dsh-mermind-bridge.git"
+  },
+  "homepage": "https://github.com/DancingLi/dsh-mermind-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/DancingLi/dsh-mermind-bridge/issues"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "vendor",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-settings"]
+    }
+  }
+}
