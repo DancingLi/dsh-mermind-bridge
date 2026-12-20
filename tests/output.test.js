@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { OutputWriter } from '../src/output.js'
-import { liveSettings, parseSendBody } from '../src/host.js'
+import { DEFAULT_OUTPUT_DIR, liveSettings, parseSendBody } from '../src/host.js'
 
 const turn = (n, texts, status = 'completed') => ({ turn: n, rpcId: `mermind-${n}`, startedAt: n, status, texts })
 const fixed = (dir, render = {}) => () => ({ outputDir: dir, render })
@@ -15,7 +15,7 @@ test('writes, renames on title change and avoids collisions', async () => {
     const writer = new OutputWriter({ settings: fixed(dir), indexFile: join(dir, 'index', 'files.json') })
     let a = { title: null, open: null, turns: [turn(0, ['hello'], 'running')] }
     await writer.flush('session-aaaaaaaa-1', () => a)
-    assert.deepEqual(readdirSync(dir).filter(f => f.endsWith('.md')), ['未命名会话-aaaaaaaa.md'])
+    assert.deepEqual(readdirSync(dir).filter(f => f.endsWith('.md')), ['Ohne Titel-aaaaaaaa.md'])
 
     a = { ...a, title: '项目: 计划', turns: [turn(0, ['hello'])] }
     await writer.flush('session-aaaaaaaa-1', () => a)
@@ -66,9 +66,10 @@ test('a changed output folder takes effect on the next write', async () => {
 
 test('live settings read volatile references and fill defaults', () => {
   const ref = value => ({ get: () => value })
-  const live = liveSettings({ outputDir: ref('D:\\Notes\\DSH'), content: ref('all'), separator: ref('  '), showProgress: ref(false) })
-  assert.deepEqual(live, { outputDir: 'D:\\Notes\\DSH', render: { content: 'all', separator: '---\n---\n---', showProgress: false } })
-  assert.equal(liveSettings({}).outputDir, 'F:\\DSH_Workspace_new\\DSH_Output')
+  const outputDir = join(tmpdir(), 'Notes', 'DSH')
+  const live = liveSettings({ outputDir: ref(outputDir), content: ref('all'), separator: ref('  '), showProgress: ref(false) })
+  assert.deepEqual(live, { outputDir, render: { content: 'all', separator: '---\n---\n---', showProgress: false } })
+  assert.ok(DEFAULT_OUTPUT_DIR && liveSettings({}).outputDir.endsWith('DSH_Output'))
 })
 
 test('send bodies are validated', () => {

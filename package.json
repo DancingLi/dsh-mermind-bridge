@@ -1,7 +1,7 @@
 {
   "name": "dsh-mermind-bridge",
-  "version": "0.3.1",
-  "description": "Send Mermind mindmaps (with images) to the DSH session on screen, and mirror the replies into one Markdown file per session.",
+  "version": "0.4.0",
+  "description": "Connect Mermind diagrams and branches to DSH sessions, track deliveries and save replies to Markdown.",
   "private": true,
   "type": "module",
   "license": "MIT",

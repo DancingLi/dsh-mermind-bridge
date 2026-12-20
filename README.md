@@ -1,45 +1,61 @@
-# Mermind 桥接（dsh-mermind-bridge）
+# Mermind 桥接
 
-让 [Mermind](https://github.com/DancingLi/mermind) 成为 DSH 的输入窗口，并把回复写进 Markdown 文件，DSH 窗口本身可以一直最小化。
+将 [Mermind 桌面版](https://github.com/DancingLi/mermind/releases/latest) 的导图、分支或变更发送到 DeepSeek Harness（DSH），按会话保存 Markdown 回复。完整功能需要 Mermind 0.2.0 与桥接 0.4.0 或更高版本。
 
-## 安装
+## 首次安装与旧版迁移
 
-1. 把本仓库下载到本地任意目录（或 `git clone`）。
-2. 在 DSH 的 **插件 → 添加插件** 中选择该目录，安装并启用 **Mermind 桥接**；插件会写入发现文件 `~/.mermind-dsh/bridge.json`。
-3. 在 Mermind 中使用工具栏的「发送到 DSH」按钮即可（Mermind v0.1.3 及以上）。
+1. 在每台电脑上安装 DSH 和 Mermind。DSH 应支持 `sessionController`、会话投影和 Git 插件更新。打开一个普通 DSH 会话。
+2. 打开 [版本标签](https://github.com/DancingLi/dsh-mermind-bridge/tags)，选择最新的正式 `vX.Y.Z` 标签，打开对应提交并复制完整的 40 位提交号。也可从 [Mermind 安装说明](https://github.com/DancingLi/mermind#dsh) 复制已验证的安装地址。
+3. 在 DSH 的「插件 → 添加插件」中使用下面的 Git 地址，把 `COMMIT` 换成完整提交号。已使用本地目录的用户先记下原输出设置，在插件管理器移除旧插件后再安装。无需删除原源码或回复文件。
 
-## 功能
+   ```text
+   git+https://github.com/DancingLi/dsh-mermind-bridge.git#COMMIT
+   ```
 
-- **发送**：Mermind 工具栏的「发送到 DSH」把当前导图的 Mermaid 源码和附加的图片发到 DSH **当前显示的会话**并直接发送，效果与在输入框里输入后按发送一致（模型不支持图片时会返回错误）。
-- **输出**：通过这种方式发起的每一轮对话，其回复写入 `输出目录/<会话标题>.md`。只包含这些对话的输出，段与段之间用三层分割线隔开。会话标题变化时文件随之改名。
-- 处理中的一段会显示「⏳ DSH 正在处理…」，结束后替换为回复；取消或出错会注明。
+4. 启用「Mermind 桥接」，核对输出目录。打开 Mermind 的 **DSH ▾**，点击 **Verbindung prüfen**。确认 **Empfänger** 显示预期会话后即可发送。
 
-## 工作方式
+### 自动更新
 
-- 本插件在 DSH 网页端记录每个页面正在显示的会话；最近一次被聚焦、切换或打开的页面胜出。
-- 启动时写入发现文件 `~/.mermind-dsh/bridge.json`（DSH 本机地址和访问令牌），Mermind 读取它来连接。令牌只存在本机用户目录中。
-- 发送走 DSH 输入框同一条 `sessionController.prompt` 路径；请求 ID 以 `mermind-` 开头并记在会话日志里，输出文件完全由会话日志推导，重启后仍能重建。
-- 兼容 DSH 0.3 起的接口鉴权：Mermind 调用的两个接口（查状态、发送）由插件自己的令牌把关，不依赖 DSH 登录；DSH 页面上报当前会话的接口使用 DSH 自带的登录态。
+插件启动约一分钟后检查本仓库的正式版本标签，随后每六小时检查一次。若会话正在处理、消息排队或文件正在写入，会延后约五分钟。插件只向 GitHub 查询公开的标签信息，更新地址固定为本仓库的完整提交号。DSH 插件管理器负责版本、包名、来源和兼容性检查，热更新失败会尝试恢复旧版。若宿主提示需要重启，在工作保存后重启 DSH。
 
-## 设置
+本地目录、分支名、其他仓库和不支持 Git 更新的宿主会跳过自动更新。安装更新依赖 GitHub 网络可用。自动更新只更新软件，每台电脑的令牌、导图绑定、历史和输出目录各自独立。
 
-在 **插件 → 已安装 → Mermind 桥接** 页面上的「Mermind 桥接设置」中修改（「组件」列表里点 Mermind 桥接这一行也能打开同一个表单），保存后立即生效，无需重启 DSH：
+## 使用
 
-| 项 | 默认值 | 说明 |
+- **DSH folgen** 跟随最近使用且仍在线的 DSH 页面。目标变化或页面失联时会阻止按旧预览投递。**Aktuelle Sitzung anheften** 固定到本图，**Neue Sitzung** 在当前 DSH 会话所属工作区创建并绑定新会话。子代理和已归档会话不能接收发送。
+- 选择 **Inhalt** 预览整图、分支、分支及祖先、变更或扩展请求。纸飞机和 `Ctrl/Cmd + Shift + Enter` 直接发送整图及附件。
+- 点击底部 **DSH** 查看 **Sendeverlauf**。这里能区分入队、生成、完成、保存、失败和取消。**Empfang prüfen** 核对接收状态。接收未确认时，重试使用同一请求号和原会话。**Nur Speichern wiederholen** 仅补写 Markdown。对已取消或生成失败的记录发起新请求会再次调用模型。
+- **In Mindmap übernehmen** 打开回复预览，检查原文、勾选节点并比较源码。编辑过导图时先核对目标。应用后可一步撤销。界面状态、历史和程序生成的进度文字使用德语，原始内容、标题和路径保持原文。
+
+## 输出设置
+
+在 DSH 的「插件 → 已安装 → Mermind 桥接」中修改，保存后自动生效。
+
+| 字段 | 默认值 | 用途 |
 | --- | --- | --- |
-| `outputDir` | `F:\DSH_Workspace_new\DSH_Output` | 回复文件保存位置；可点「选择文件夹…」用系统对话框选择。更改后新回复写到新位置，旧位置已有的文件不动 |
-| `content` | `final` | `final` 只写每轮最后一条回复；`all` 写本轮所有回复文字 |
-| `separator` | `---`×3 | 段间分割线 |
-| `showProgress` | `true` | 处理中时显示提示 |
+| `outputDir` | `~/DSH_Output` | 支持用户主目录。Windows 上若已有旧目录 `F:\DSH_Workspace_new\DSH_Output`，默认沿用。改目录时保留旧文件 |
+| `content` | `final` | `final` 保存每轮最后一条可见回复，`all` 保存本轮各条可见回复 |
+| `separator` | 三行 `---` | 每轮回复之间的分隔线 |
+| `showProgress` | `true` | 生成时显示「⏳ DSH erstellt die Antwort …」 |
 
-## 接口（供 Mermind 使用）
+每个会话一份 Markdown，只记录由 Mermind 发起的轮次。文件随会话标题改名。遇到重名、文件被手动编辑或旧索引无法确认归属时，会保留原文件并另选文件名。相同轮次的多个请求共享该轮回复。每条回复最多保留 20 万字符，排除推理和工具调用。
 
-所有请求带 `Authorization: Bearer <bridge.json 中的 token>`。
+## 本机接口与隐私
 
-- `GET /plugin/mermind-bridge/status` → `{ ok, target: { sessionId, title, pageLive } | null, outputDir, outputFile }`
-- `POST /plugin/mermind-bridge/send`，正文 `{ text, images: [{ mediaType, data(base64), name }], sessionId? }` → `{ ok, sessionId, title, requestId, outputFile }`
+Mermind 主进程读取 `~/.mermind-dsh/bridge.json` 中的本机地址和令牌，使用 Bearer 鉴权。请勿分享发现文件或复制到其他电脑。导图和附件交给 DSH 当前配置的模型处理。历史存放在 Mermind 本机，含源图快照、消息正文、回复、路径和会话标识，不保存令牌和图片数据。
 
-## 限制
+以下路径相对于 `/plugin/mermind-bridge`，协议版本为 2。
 
-- 需要至少打开过一次 DSH 网页端（桌面版窗口即可），插件才知道当前显示的是哪个会话；窗口最小化不影响。
-- 子代理（subagent）会话不能作为发送目标。
+| 方法与路径 | 含义 |
+| --- | --- |
+| `GET /status` | 查询版本、目标、页面在线状态、可用操作、输出目录和更新状态 |
+| `POST /send` | 发送 `text`、`images`、`clientRequestId`（UUID），指定固定 `sessionId` 或预览的 `expectedSessionId`。回执含 `sessionId` 和 `requestId`，仅代表接收 |
+| `POST /create` | 由当前 `sessionId` 确定工作区并新建会话 |
+| `POST /result` | 按 `sessionId` 和 `requestId` 查询状态、回复和已验证的输出路径。`retryWrite: true` 可单独补写 |
+| `POST /open` | 请求在线 DSH 窗口打开指定 `sessionId` |
+
+`/presence` 和 `/navigation` 由 DSH 页面调用，使用宿主的登录态。Mermind 不需要 DSH 登录凭据。
+
+## 开发验证
+
+使用 Node.js 22 或更新版本执行 `npm test`。测试使用临时目录、本机 HTTP 服务和模拟的 DSH 控制器。`npm pack --dry-run` 可核对分发文件。本地目录安装适用于开发，保留本地修改并跳过自动更新。

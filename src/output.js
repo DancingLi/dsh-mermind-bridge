@@ -1,22 +1,10 @@
-/**
- * Writes one Markdown file per session that received Mermind prompts. The file
- * is a pure rendering of the session log, so every write replaces the whole
- * document; a title change renames the session's existing file.
- */
-
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileStem, renderMarkdown, shortId } from './core.js'
 
-const DEBOUNCE_MS = 300
-
-/**
- * Expand `~` and make a configured directory absolute.
- * @param {string} dir - configured directory.
- * @returns an absolute path.
- */
 export function expandHome(dir) {
   const raw = dir.trim()
   if (raw === '~') return homedir()
@@ -24,139 +12,145 @@ export function expandHome(dir) {
   return isAbsolute(raw) ? raw : resolve(homedir(), raw)
 }
 
+const digest = text => createHash('sha256').update(text).digest('hex')
+const validStem = stem => typeof stem === 'string' && stem.length > 0 && !/[\\/:\0]/.test(stem)
+
+async function replaceFile(target, text) {
+  const temp = `${target}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, text, { flag: 'wx', mode: 0o600 })
+    await rename(temp, target)
+  } finally {
+    await unlink(temp).catch(() => {})
+  }
+}
+
+async function stillOwned(path, hash) {
+  if (!hash) return false
+  try { return digest(await readFile(path)) === hash } catch { return false }
+}
+
 export class OutputWriter {
-  /**
-   * @param options.settings - returns the live `{ outputDir, render }`; read on every write.
-   * @param options.indexFile - JSON file remembering which file belongs to which session.
-   * @param options.logger - Cordis logger.
-   */
   constructor({ settings, indexFile, logger }) {
     this.settings = settings
     this.indexFile = indexFile
     this.logger = logger
-    /** @type {Record<string, string>} sessionId → file stem */
-    this.files = this.loadIndex()
-    /** @type {Map<string, string>} sessionId → last written content */
-    this.written = new Map()
-    /** @type {Map<string, ReturnType<typeof setTimeout>>} */
-    this.timers = new Map()
-    /** @type {Map<string, Promise<void>>} per-session write chain */
-    this.chains = new Map()
-    this.disposed = false
-  }
-
-  /** @returns the absolute output directory currently configured. */
-  get dir() {
-    return this.settings().outputDir
-  }
-
-  loadIndex() {
-    if (!existsSync(this.indexFile)) return {}
+    this.records = {}
+    this.receipts = new Map()
+    this.pending = new Map()
+    this.writing = new Map()
+    this.chain = Promise.resolve()
+    if (!existsSync(indexFile)) return
     try {
-      const parsed = JSON.parse(readFileSync(this.indexFile, 'utf8'))
-      return parsed !== null && typeof parsed.files === 'object' && parsed.files !== null ? { ...parsed.files } : {}
-    } catch (error) {
-      // A corrupt index only costs collision tracking; the next write rebuilds it.
-      this.logger?.warn?.('mermind-bridge: ignoring unreadable file index %s: %s', this.indexFile, String(error))
-      return {}
-    }
+      const index = JSON.parse(readFileSync(indexFile, 'utf8'))
+      // V1 contained no directory or proof of ownership. Reclaim a legacy file
+      // only when its bytes match the reconstructed conversation exactly.
+      this.legacy = index.version === 1 ? index.files : undefined
+      if (index.version === 2 && index.records && typeof index.records === 'object') this.records = index.records
+    } catch { logger?.warn?.('mermind-bridge: unreadable output index') }
   }
 
-  /**
-   * The stem this session's file uses for a title, avoiding other sessions' files.
-   * @param {string} sessionId - session identity.
-   * @param {string | null} title - session title.
-   * @returns a file stem unique among indexed sessions.
-   */
-  stemFor(sessionId, title) {
-    const base = fileStem(title, sessionId)
-    const taken = new Set(
-      Object.entries(this.files).filter(([id]) => id !== sessionId).map(([, stem]) => stem.toLowerCase()),
-    )
-    return taken.has(base.toLowerCase()) ? `${base} (${shortId(sessionId)})` : base
+  get dir() { return this.settings().outputDir }
+
+  record(id, dir) {
+    const record = this.records[id]
+    return record?.dir === dir && validStem(record.stem) ? record : undefined
   }
 
-  /** @returns the absolute Markdown path for a session and title. */
-  pathFor(sessionId, title) {
-    return join(this.dir, `${this.stemFor(sessionId, title)}.md`)
+  pathFor(id, title) {
+    const dir = this.dir
+    return join(dir, `${this.record(id, dir)?.stem ?? fileStem(title, id)}.md`)
   }
 
-  /**
-   * Debounce one session's write.
-   * @param {string} sessionId - session identity.
-   * @param {() => object | undefined} readState - returns the current fold state.
-   */
-  schedule(sessionId, readState) {
+  receipt(id, state) {
+    const receipt = this.receipts.get(id)
+    if (!receipt || receipt.render !== JSON.stringify(this.settings().render) || receipt.turns !== state.turns || receipt.title !== state.title || receipt.dir !== this.dir) return undefined
+    return receipt
+  }
+
+  // A cold result query may have no in-memory receipt. Verify both the index
+  // and the file without creating, moving or rewriting anything on a read.
+  async verify(id, state) {
+    if (this.pending.has(id) || this.writing.has(id)) return undefined
+    const { outputDir, render } = this.settings()
+    const record = this.record(id, outputDir)
+    if (!record || record.hash !== digest(renderMarkdown(state, render))) return { ok: false }
+    const outputFile = join(outputDir, `${record.stem}.md`)
+    return await stillOwned(outputFile, record.hash) ? { ok: true, outputFile } : { ok: false }
+  }
+
+  schedule(id, readState) {
     if (this.disposed) return
-    clearTimeout(this.timers.get(sessionId))
-    this.timers.set(sessionId, setTimeout(() => {
-      this.timers.delete(sessionId)
-      void this.flush(sessionId, readState)
-    }, DEBOUNCE_MS))
+    clearTimeout(this.pending.get(id)?.timer)
+    const timer = setTimeout(() => { void this.flush(id, readState) }, 300)
+    this.pending.set(id, { timer, readState })
   }
 
-  /**
-   * Write one session's file now, serialized behind its previous write.
-   * @returns a promise settling after the write.
-   */
-  flush(sessionId, readState) {
-    const previous = this.chains.get(sessionId) ?? Promise.resolve()
-    const next = previous.then(() => this.write(sessionId, readState())).catch((error) => {
-      this.logger?.warn?.('mermind-bridge: writing output for %s failed: %s', sessionId, String(error?.stack ?? error))
+  // A single queue owns both filename allocation and the shared index. Capture
+  // the immutable projection now, while its owning context is still available.
+  flush(id, readState) {
+    clearTimeout(this.pending.get(id)?.timer)
+    this.pending.delete(id)
+    const state = readState()
+    if (!state?.turns.length) return Promise.resolve()
+    const settings = this.settings()
+    const receipt = { dir: settings.outputDir, title: state.title, turns: state.turns, render: JSON.stringify(settings.render) }
+    this.writing.set(id, (this.writing.get(id) ?? 0) + 1)
+    this.chain = this.chain.then(async () => {
+      try {
+        const outputFile = await this.write(id, state, settings)
+        this.receipts.set(id, { ...receipt, ok: true, outputFile })
+      } catch (error) {
+        this.receipts.set(id, { ...receipt, ok: false })
+        this.logger?.warn?.('mermind-bridge: output failed for %s (%s)', id, error?.code ?? 'unknown')
+      } finally {
+        const remaining = this.writing.get(id) - 1
+        if (remaining) this.writing.set(id, remaining)
+        else this.writing.delete(id)
+      }
+      return this.receipts.get(id)
     })
-    this.chains.set(sessionId, next)
-    return next
+    return this.chain
   }
 
-  async write(sessionId, state) {
-    if (this.disposed || state === undefined || state.turns.length === 0) return
-    const { outputDir: dir, render } = this.settings()
+  async write(id, state, { outputDir: dir, render }) {
     const content = renderMarkdown(state, render)
-    const stem = this.stemFor(sessionId, state.title)
-    const target = join(dir, `${stem}.md`)
-    const previousStem = this.files[sessionId]
+    const hash = digest(content)
     await mkdir(dir, { recursive: true })
-    if (previousStem !== undefined && previousStem !== stem) {
-      const old = join(dir, `${previousStem}.md`)
-      if (existsSync(old) && !existsSync(target)) await rename(old, target)
+    const base = fileStem(state.title, id)
+    const previous = this.record(id, dir)
+    const old = previous && join(dir, `${previous.stem}.md`)
+    const owned = old && await stillOwned(old, previous.hash)
+    const taken = new Set(Object.entries(this.records).filter(([key, r]) => key !== id && r?.dir === dir && validStem(r.stem))
+      .map(([, r]) => r.stem.toLowerCase()))
+    let stem, target
+    for (let n = 0; ; n++) {
+      stem = n === 0 ? base : `${base} (${shortId(id)}${n === 1 ? '' : `-${n}`})`
+      if (taken.has(stem.toLowerCase())) continue
+      target = join(dir, `${stem}.md`)
+      if (owned && old === target) {
+        if (previous.hash !== hash) await replaceFile(target, content)
+        break
+      }
+      if (this.legacy?.[id] === stem && await stillOwned(target, hash)) break
+      try {
+        await writeFile(target, content, { flag: 'wx', mode: 0o600 })
+        break
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+      }
     }
-    if (this.written.get(sessionId) !== content || !existsSync(target)) {
-      await atomicWrite(target, content)
-      this.written.set(sessionId, content)
-    }
-    if (previousStem !== stem) {
-      this.files[sessionId] = stem
-      await this.saveIndex()
-    }
-  }
-
-  async saveIndex() {
+    this.records[id] = { dir, stem, hash }
+    const files = Object.fromEntries(Object.entries(this.records).map(([key, r]) => [key, r.stem]))
     await mkdir(dirname(this.indexFile), { recursive: true })
-    await atomicWrite(this.indexFile, `${JSON.stringify({ version: 1, files: this.files }, null, 2)}\n`)
+    await replaceFile(this.indexFile, JSON.stringify({ version: 2, files, records: this.records }, null, 2) + '\n')
+    if (owned && old !== target && await stillOwned(old, previous.hash)) await unlink(old)
+    return target
   }
 
-  /** Flush pending writes and stop accepting new ones. */
   async dispose() {
     this.disposed = true
-    for (const timer of this.timers.values()) clearTimeout(timer)
-    this.timers.clear()
-    await Promise.all(this.chains.values())
-  }
-}
-
-/**
- * Replace a file through a sibling temporary file so readers never see a torn
- * document. Editors on Windows can hold the target open; fall back to an
- * in-place write then.
- */
-async function atomicWrite(target, content) {
-  const temp = `${target}.${process.pid}.tmp`
-  await writeFile(temp, content, 'utf8')
-  try {
-    await rename(temp, target)
-  } catch (error) {
-    if (error?.code !== 'EPERM' && error?.code !== 'EBUSY' && error?.code !== 'EACCES') throw error
-    await writeFile(target, content, 'utf8')
-    await unlink(temp)
+    for (const [id, item] of this.pending) void this.flush(id, item.readState)
+    await this.chain
   }
 }

@@ -55,7 +55,7 @@ test('renders final or all text with triple separators and status notes', () => 
     ev('turn/end', { turn: 1, reason: { kind: 'error', error: { message: 'x' } } }),
     ev('turn/start', { turn: 2 }), userMsg('mermind-c'),
   ])
-  assert.equal(renderMarkdown(state), 'A2\n\n---\n---\n---\n\nB1\n\n> ⚠️ 本轮出错结束（error）\n\n---\n---\n---\n\n> ⏳ DSH 正在处理…\n')
+  assert.equal(renderMarkdown(state), 'A2\n\n---\n---\n---\n\nB1\n\n> ⚠️ Fehler bei der Antwort\n\n---\n---\n---\n\n> ⏳ DSH erstellt die Antwort …\n')
   assert.match(renderMarkdown(state, { content: 'all', showProgress: false }), /^A1\n\nA2\n\n---/)
   assert.equal(renderMarkdown(initialState()), '')
 })
@@ -74,7 +74,7 @@ test('file stems are portable', () => {
   assert.equal(fileStem('a/b:c*?"<>|', 'session-1'), 'a_b_c______')
   assert.equal(fileStem('  trailing dots... ', 'session-1'), 'trailing dots')
   assert.equal(fileStem('CON', 'session-1'), 'CON_')
-  assert.equal(fileStem(null, 'session-1234567890'), '未命名会话-12345678')
+  assert.equal(fileStem(null, 'session-1234567890'), 'Ohne Titel-12345678')
   assert.equal(fileStem('x'.repeat(300), 's').length, 120)
 })
 

@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     const BUNDLE_KEY = 'dsh-mermind-bridge'
     const ROW_ID = 'mermind-bridge'
     const CONFIG_ROW_KEY = `${BUNDLE_KEY}#${ROW_ID}`
-    const DEFAULT_OUTPUT_DIR = 'F:\\DSH_Workspace_new\\DSH_Output'
+    const DEFAULT_OUTPUT_DIR = '~/DSH_Output'
     const DEFAULT_SEPARATOR = '---\n---\n---'
 
     const zh = {
@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       'config.separator': '段与段之间的分割线',
       'config.separatorHint': '默认是三层 Markdown 分割线（三行 ---）。',
       'config.showProgress': 'DSH 处理中时显示提示',
-      'config.showProgressHint': '回复完成前，在该段写入「⏳ DSH 正在处理…」。',
+      'config.showProgressHint': '回复完成前，在该段写入「⏳ DSH erstellt die Antwort …」。',
       'config.save': '保存',
       'config.reset': '还原',
       'config.saving': '正在保存…',
@@ -49,7 +49,7 @@ window.__ModuleLoader__.load({
       'config.separator': 'Separator between exchanges',
       'config.separatorHint': 'Defaults to three Markdown rules (three --- lines).',
       'config.showProgress': 'Show a note while DSH is working',
-      'config.showProgressHint': 'Until the reply is done, the section reads “⏳ DSH 正在处理…”.',
+      'config.showProgressHint': 'Until the reply is done, the section reads “⏳ DSH erstellt die Antwort …”.',
       'config.save': 'Save',
       'config.reset': 'Reset',
       'config.saving': 'Saving…',
@@ -100,6 +100,7 @@ window.__ModuleLoader__.load({
         })
       }
       return {
+        pageId,
         report,
         show(next) {
           if (next === sessionId) return
@@ -324,13 +325,37 @@ window.__ModuleLoader__.load({
 
         function PresenceProbe({ sessionId }) {
           React.useEffect(() => {
-            if (typeof sessionId === 'string' && sessionId !== '') reporter.show(sessionId)
+            reporter.show(sessionId || null)
+            return () => reporter.show(null)
           }, [sessionId])
           return null
         }
 
         const workspace = ctx.get?.('uiWorkspace')
         const pickDirectory = typeof workspace?.pickDirectory === 'function' ? () => workspace.pickDirectory() : undefined
+
+        ctx.effect(() => {
+          if (typeof workspace?.openSession !== 'function') return
+          const controller = new AbortController()
+          let timer
+          const listen = async () => {
+            let delay = 1000
+            try {
+              const response = await fetch(hostUrl('plugin/mermind-bridge/navigation'), {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ pageId: reporter.pageId }), signal: controller.signal,
+              })
+              if (response.ok) {
+                const { sessionId } = await response.json()
+                if (sessionId && !controller.signal.aborted) workspace.openSession(sessionId)
+                delay = 50
+              }
+            } catch { /* A reloaded Host will accept the next heartbeat. */ }
+            if (!controller.signal.aborted) timer = setTimeout(listen, delay)
+          }
+          timer = setTimeout(listen, 500)
+          return () => { controller.abort(); clearTimeout(timer) }
+        })
 
         function ConfigPage(props) {
           if (props.view === 'summary') return props.t('config.summary')

@@ -16,7 +16,7 @@ const TURN_STATUSES = new Set([
 
 /** @returns the fold state for an empty log. */
 export function initialState() {
-  return { title: null, open: null, turns: [] }
+  return { title: null, open: null, turns: [], inbox: {}, removed: [] }
 }
 
 /**
@@ -29,11 +29,15 @@ export function parseState(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) fail('not an object')
   if (value.title !== null && typeof value.title !== 'string') fail('title')
   if (value.open !== null && !Number.isSafeInteger(value.open)) fail('open')
+  if (!value.inbox || typeof value.inbox !== 'object' || !Object.values(value.inbox).every(items =>
+    Array.isArray(items) && items.every(id => id === null || typeof id === 'string'))) fail('inbox')
+  if (!Array.isArray(value.removed) || !value.removed.every(id => typeof id === 'string')) fail('removed')
   if (!Array.isArray(value.turns)) fail('turns')
   for (const turn of value.turns) {
     if (turn === null || typeof turn !== 'object') fail('turn entry')
     if (!Number.isSafeInteger(turn.turn)) fail('turn number')
     if (typeof turn.rpcId !== 'string') fail('turn rpcId')
+    if (turn.related !== undefined && (!Array.isArray(turn.related) || !turn.related.every(id => typeof id === 'string'))) fail('related')
     if (typeof turn.startedAt !== 'number') fail('turn startedAt')
     if (!TURN_STATUSES.has(turn.status)) fail('turn status')
     if (!Array.isArray(turn.texts) || turn.texts.some(text => typeof text !== 'string')) fail('turn texts')
@@ -83,16 +87,30 @@ function withLastTurn(state, turn) {
 export function foldEvent(state, event) {
   const data = event?.data
   switch (event?.type) {
+    case 'session/end-seed':
+      // A fork must not claim its parent's requests or mirror the parent's replies.
+      return data?.inherited === true ? initialState() : state
     case 'session/title':
       return typeof data?.title === 'string' && data.title !== state.title ? { ...state, title: data.title } : state
     case 'turn/start':
       return Number.isSafeInteger(data?.turn) && data.turn !== state.open ? { ...state, open: data.turn } : state
+    case 'agent/inbox/spliced': {
+      // Keep positions for unrelated prompts too. Never retain their contents.
+      const inbox = { ...state.inbox }
+      const queue = [...(inbox[data.target] ?? [])]
+      const inserted = data.inserted.map(message => bridgeRequestId(message.source) ?? null)
+      const removed = queue.splice(data.start, data.removedCount ?? 0, ...inserted)
+      inbox[data.target] = queue
+      const canceled = data.outcome === 'canceled' ? removed.filter(id => id && !inserted.includes(id)) : []
+      return { ...state, inbox, removed: [...state.removed, ...canceled] }
+    }
     case 'user/message': {
       const rpcId = bridgeRequestId(data?.source)
       if (rpcId === undefined || state.open === null) return state
       const last = state.turns.at(-1)
       // One turn can claim several queued prompts; compaction can re-surface an old one.
-      if (last?.turn === state.open || state.turns.some(turn => turn.rpcId === rpcId)) return state
+      if (findTurn(state, rpcId)) return state
+      if (last?.turn === state.open) return withLastTurn(state, { ...last, related: [...(last.related ?? []), rpcId] })
       return {
         ...state,
         turns: [...state.turns, { turn: state.open, rpcId, startedAt: event.time, status: 'running', texts: [] }],
@@ -117,13 +135,17 @@ export function foldEvent(state, event) {
   }
 }
 
+export function findTurn(state, requestId) {
+  return state.turns.find(turn => turn.rpcId === requestId || turn.related?.includes(requestId))
+}
+
 const STATUS_NOTES = {
-  aborted: '本轮已被取消',
-  blocked: '本轮被拦截',
-  error: '本轮出错结束',
-  'max-tokens': '本轮输出达到长度上限',
-  interrupted: '本轮因 DSH 中断而结束',
-  forked: '本轮在分叉处被截断',
+  aborted: 'Abgebrochen',
+  blocked: 'Blockiert',
+  error: 'Fehler bei der Antwort',
+  'max-tokens': 'Ausgabelimit erreicht',
+  interrupted: 'Von DSH unterbrochen',
+  forked: 'Bei der Verzweigung beendet',
 }
 
 /**
@@ -138,9 +160,9 @@ export function renderMarkdown(state, { content = 'final', separator = '---\n---
     const body = content === 'all' ? texts.join('\n\n') : (texts.at(-1) ?? '')
     const notes = []
     if (turn.status === 'running') {
-      if (showProgress) notes.push('> ⏳ DSH 正在处理…')
+      if (showProgress) notes.push('> ⏳ DSH erstellt die Antwort …')
     } else if (turn.status !== 'completed') {
-      notes.push(`> ⚠️ ${STATUS_NOTES[turn.status] ?? '本轮未正常结束'}（${turn.status}）`)
+      notes.push(`> ⚠️ ${STATUS_NOTES[turn.status] ?? 'Unvollständig'}`)
     }
     return [body, ...notes].filter(part => part !== '').join('\n\n')
   })
@@ -165,7 +187,7 @@ export function fileStem(title, sessionId) {
     .trim()
     .replace(/[. ]+$/, '')
   if (stem.length > MAX_NAME_CHARS) stem = stem.slice(0, MAX_NAME_CHARS).trim()
-  if (stem === '' || /^[._ ]+$/.test(stem)) stem = `未命名会话-${shortId(sessionId)}`
+  if (stem === '' || /^[._ ]+$/.test(stem)) stem = `Ohne Titel-${shortId(sessionId)}`
   if (RESERVED_NAMES.test(stem)) stem = `${stem}_`
   return stem
 }

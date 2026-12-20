@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Mermind bridge",
-    "description": "Click Send to DSH in Mermind to send the current mindmap, with its images, straight into the session DSH shows. Replies to those messages are written to a Markdown file named after the session title, one section per exchange, separated by triple rules. Change the folder, content and separator under Mermind bridge settings below; saving applies at once.",
+    "description": "Send a diagram, branch or changes to the current, pinned or new DSH session. Review delivery status and apply selected replies in Mermind’s German history panel. Configure the output folder, content and separator for each session’s Markdown file below.",
     "detail": "docs/DETAIL.md"
   }
 }
